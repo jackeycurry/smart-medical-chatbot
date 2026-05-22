@@ -1,8 +1,8 @@
 from langchain.agents import create_agent
 from model.factory import chat_model
 from utils.prompt_loader import load_system_prompts
-from agent.tools.agent_tools import (rag_summarize, get_weather, get_user_id, get_user_location,
-                                     get_current_month, fetch_external_data, fill_context_for_report)
+from agent.tools.agent_tools import (medical_rag_search, get_patient_id,
+                                     get_patient_records, generate_health_report)
 from agent.tools.middleware import monitor_tool, log_before_model, report_prompt_switch
 from utils.logger_handler import logger
 
@@ -18,8 +18,8 @@ class ReactAgent:
             self.agent = create_agent(
                 model=chat_model,
                 system_prompt=system_prompt,
-                tools=[rag_summarize, get_weather, get_user_id, get_user_location,
-                       get_current_month, fetch_external_data, fill_context_for_report],
+                tools=[medical_rag_search, get_patient_id,
+                       get_patient_records, generate_health_report],
                 middleware=[monitor_tool, log_before_model, report_prompt_switch],
             )
             logger.info("ReactAgent initialized successfully")
@@ -53,7 +53,7 @@ if __name__ == '__main__':
         print("Agent Response")
         print("=" * 60)
         
-        for chunk in agent.execute_stream("给我生成我的使用报告"):
+        for chunk in agent.execute_stream("给我生成我的健康报告"):
             print(chunk, end="", flush=True)
         
         print("\n" + "=" * 60)

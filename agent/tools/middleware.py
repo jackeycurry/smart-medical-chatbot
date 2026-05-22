@@ -1,6 +1,6 @@
 from langchain.agents import AgentState
 from langchain_core.messages import ToolMessage
-from utils.prompt_loader import load_system_prompts
+from utils.prompt_loader import load_system_prompts, load_report_prompts
 from langgraph.runtime import Runtime
 from langgraph.types import Command
 from utils.logger_handler import logger
@@ -22,7 +22,7 @@ def monitor_tool(
         result =  handler(request)
         logger.info(f"[tool monitor]工具: {request.tool_call['name']}调用成功")
 
-        if request.tool_call['name'] == "fill_context_for_report":
+        if request.tool_call['name'] == "generate_health_report":
             request.runtime.context["report"] = True
 
         return result
@@ -45,6 +45,6 @@ def log_before_model(
 def report_prompt_switch(request: ModelRequest):    # 动态切换提示词
     is_report = request.runtime.context.get("report", False)
     if is_report:
-        return load_system_prompts()
+        return load_report_prompts()
 
     return load_system_prompts()

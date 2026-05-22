@@ -3,7 +3,8 @@ from agent.react_agent import ReactAgent
 import time
 
 # 标题
-st.title("智扫通机器人智能客服")
+st.title("AI 医疗健康咨询助手")
+st.caption("⚠️ 本系统仅供参考，不构成医疗建议。如有不适请及时就医。")
 st.divider()
 
 if "agent" not in st.session_state:
@@ -24,7 +25,7 @@ if prompt:
     st.session_state["message"].append({"role": "user","content": prompt})
 
     response_messages = []
-    with st.spinner("智能客服思考中..."):
+    with st.spinner("AI 助手正在分析..."):
         res_stream = st.session_state["agent"].execute_stream(prompt)
 
         def capture(generator, cache_list):

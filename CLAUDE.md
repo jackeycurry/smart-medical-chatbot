@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-智扫通 (Smart Robot Vacuum) - A Streamlit-based intelligent customer service chatbot for robot vacuum cleaners. The system uses a ReAct agent with RAG (Retrieval-Augmented Generation) to answer user questions about robot vacuum operation, troubleshooting, maintenance, and purchasing.
+AI 医疗健康咨询助手 (Smart Medical Chatbot) - 基于 RAG 和 ReAct Agent 的智能医疗健康问答系统。通过 Streamlit Web UI 为用户提供疾病症状、预防措施、用药指导、健康生活建议等方面的问答服务，并支持个人健康报告生成。
 
 ## Tech Stack
 
@@ -16,48 +16,63 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
+### ReAct Agent + Middleware Pipeline
+
+Agent 核心逻辑在 `agent/react_agent.py`，使用 LangChain 的 `create_agent`：
+
 ```
-app.py              # Streamlit entry point
-├── agent/
-│   ├── react_agent.py      # ReActAgent with middleware support
-│   └── tools/
-│       ├── agent_tools.py  # Tool definitions (rag_summarize, get_weather, etc.)
-│       └── middleware.py   # Middleware (monitor_tool, log_before_model, dynamic_prompt)
-├── rag/
-│   ├── rag_service.py      # RagSummarizeService for RAG queries
-│   └── vector_store.py     # VectorStoreService for ChromaDB operations
-├── model/
-│   └── factory.py          # Model factory for ChatTongyi and DashScopeEmbeddings
-├── utils/
-│   ├── config_handler.py   # YAML config loader (rag.yml, chroma.yml, etc.)
-│   ├── path_tool.py        # Path utilities (get_project_root, get_abs_path)
-│   ├── prompt_loader.py    # Load system prompts from prompts/*.txt
-│   ├── file_handler.py     # PDF/TXT loaders, MD5 checksums
-│   └── logger_handler.py   # Logging setup
-├── config/
-│   ├── agent.yml, rag.yml, chroma.yml, prompts.yml
-├── prompts/
-│   ├── main_prompt.txt, rag_summarize.txt, report_prompt.txt
-└── data/                   # Knowledge base files (PDF, TXT)
+User Query → [Middleware: log_before_model] → Model → [Middleware: monitor_tool] → Tool Execution → ...
 ```
 
-## Key Components
+**工具** (`agent/tools/agent_tools.py`):
+- `medical_rag_search` - 从医疗知识库检索疾病症状、预防、用药、健康建议等资料
+- `get_patient_records` - 查询患者健康档案数据
+- `get_patient_id` - 获取患者唯一标识
+- `generate_health_report` - 触发健康报告生成流程
 
-### ReAct Agent (`agent/react_agent.py`)
-- Uses LangChain's `create_agent` with tools and middleware
-- Tools: `rag_summarize`, `get_weather`, `get_user_id`, `get_user_location`, `get_current_month`, `fetch_external_data`, `fill_context_for_report`
-- Middleware: `monitor_tool` (logs tool calls), `log_before_model` (logs state), `report_prompt_switch` (dynamic prompt switching)
+**中间件** (`agent/tools/middleware.py`):
+- `monitor_tool`: 记录工具调用日志，`generate_health_report` 被调用时设置 `runtime.context["report"]=True`
+- `log_before_model`: 模型调用前记录状态
+- `report_prompt_switch`: 动态提示词切换，当 `context["report"]=True` 时加载 `report_prompt.txt` 而非 `main_prompt.txt`
 
-### RAG Service (`rag/rag_service.py`)
-- `RagSummarizeService`: Retrieves documents from ChromaDB and summarizes with LLM
-- `VectorStoreService`: Manages document loading, chunking, and MD5-based deduplication
+### RAG 流程
 
-### Configuration
-All configs load from YAML files via `utils/config_handler.py`:
-- `config/rag.yml`: Model names
-- `config/chroma.yml`: Collection name, chunk settings, data paths
-- `config/prompts.yml`: Prompt file paths
-- `config/agent.yml`: External data path
+```
+Query → VectorStoreService (ChromaDB) → Retriever → RagSummarizeService → LLM Summarize → Answer
+```
+
+文档加载时通过 MD5 去重 (`md5.text`)，支持 PDF 和 TXT。
+
+### Model 工厂模式
+
+`model/factory.py` 使用抽象工厂模式创建模型实例：
+- `ChatModelFactory` → `ChatTongyi` (通义千问聊天模型)
+- `EmbeddingsFactory` → `DashScopeEmbeddings` (文本向量化)
+- `chat_model` 和 `embedding_model` 是模块级单例，其他模块直接导入使用
+
+### 配置加载
+
+所有配置在模块导入时初始化 (`utils/config_handler.py`):
+- `rag_conf`, `chroma_conf`, `prompts_conf`, `agent_conf` 是全局单例
+- 相对路径通过 `get_abs_path()` 转换为项目根目录的绝对路径
+- 配置文件均为 YAML 格式（`config/rag.yml`, `config/chroma.yml`, `config/prompts.yml`, `config/agent.yml`）
+
+### 提示词管理
+
+提示词文件在 `prompts/` 目录下：
+- `main_prompt.txt` - Agent 主系统提示词（含安全约束和免责声明）
+- `rag_summarize.txt` - RAG 总结提示词（用于检索结果的 LLM 总结）
+- `report_prompt.txt` - 报告生成提示词（通过中间件动态切换）
+
+### 日志
+
+日志通过 `utils/logger_handler.py` 配置，同时输出到控制台和 `logs/` 目录下的文件。文件名包含时间戳，格式为 `{name}_{timestamp}.log`。
+
+### 知识库
+
+知识库文件在 `data/` 目录：
+- `常见疾病症状与预防.txt`, `用药指南.txt`, `健康生活建议.txt`, `医疗合规与免责声明.txt`
+- 患者健康档案: `data/external/patient_records.csv`（模拟患者数据，由 `agent_conf["external_data_path"]` 指定）
 
 ## Commands
 
@@ -83,3 +98,4 @@ python rag/rag_service.py        # Test RAG summarization
 - ChromaDB persists to `chroma_db/` directory
 - Knowledge base files in `data/` are loaded automatically (PDF, TXT supported)
 - MD5 checksums stored in `md5.text` to prevent duplicate embeddings
+- **当前没有测试框架**，也没有 `requirements.txt`（依赖在 `venv/` 虚拟环境中管理）
